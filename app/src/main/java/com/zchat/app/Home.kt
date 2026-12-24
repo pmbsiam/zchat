@@ -30,6 +30,7 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 
 private data class Preview(val text: String, val time: Long, val mine: Boolean)
+private data class Group(val id: String, val name: String, val members: List<String>)
 
 @Composable
 private fun Avatar(user: User, size: Int = 52) {
@@ -64,6 +65,12 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(0) }
+    var groups by remember { mutableStateOf(listOf<Group>()) }
+    var groupId by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var about by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(foreground) {
         FirebaseAuth.getInstance().currentUser?.let { u ->
@@ -88,11 +95,12 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
                 User(
                     it.id, it.getString("name") ?: "", it.getString("email") ?: "",
                     it.getBoolean("online") == true, it.getLong("lastSeen") ?: 0,
-                    it.getString("photo") ?: ""
+                    it.getString("photo") ?: "", it.getString("about") ?: ""
                 )
             }
         }
         var first = true
+        var newest = 0L
         val chatListener = Store.db.collection("chats").whereArrayContains("members", uid)
             .addSnapshotListener { snap, e ->
                 if (e != null) error = e.message
@@ -103,9 +111,17 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
                         it.getString("lastFrom") == uid
                     )
                 }
-                val incoming = snap.documentChanges.any {
-                    it.type != DocumentChange.Type.REMOVED && it.document.getString("lastFrom") != uid
+                groups = snap.documents.filter { it.getBoolean("isGroup") == true }.map {
+                    Group(
+                        it.id, it.getString("name") ?: "",
+                        (it.get("members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                    )
                 }
+                val incoming = snap.documentChanges.any {
+                    it.type != DocumentChange.Type.REMOVED && it.document.getString("lastFrom") != uid &&
+                        (it.document.getLong("updatedAt") ?: 0) > newest
+                }
+                newest = maxOf(newest, snap.documents.maxOfOrNull { it.getLong("updatedAt") ?: 0 } ?: 0)
                 if (!first && incoming && foreground) {
                     val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                     RingtoneManager.getRingtone(this@Home, sound)?.play()
@@ -123,13 +139,55 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
         else -> "শেষ দেখা " + DateFormat.format("dd MMM, h:mm a", u.lastSeen)
     }
 
+    val group = groups.find { it.id == groupId }
     if (me != null && peer != null) {
         BackHandler { peerId = null }
-        Chat(me, peer, status(peer)) { peerId = null }
+        Chat(me, Room(chatId(uid, peer.uid), peer.title, listOf(uid, peer.uid), false),
+            status(peer) + if (peer.about.isNotBlank()) " · ${peer.about}" else "", users) { peerId = null }
+        return
+    }
+    if (me != null && group != null) {
+        BackHandler { groupId = null }
+        Chat(me, Room(group.id, group.name, group.members, true),
+            users.filter { it.uid in group.members }.joinToString { it.title }, users) { groupId = null }
         return
     }
 
+    if (creating && me != null) AlertDialog(
+        onDismissRequest = { creating = false },
+        title = { Text("নতুন গ্রুপ") },
+        text = {
+            Column {
+                OutlinedTextField(groupName, { groupName = it }, placeholder = { Text("গ্রুপের নাম") })
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(users.filter { it.uid != uid }, key = { it.uid }) { u ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                picked = if (u.uid in picked) picked - u.uid else picked + u.uid
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(u.uid in picked, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(u.title)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                Store.createGroup(groupName.trim(), picked.toList() + uid, me) { toast(it) }
+                creating = false; groupName = ""; picked = emptySet()
+            }, enabled = groupName.isNotBlank() && picked.isNotEmpty()) { Text("তৈরি করুন") }
+        },
+        dismissButton = { TextButton({ creating = false }) { Text("বাতিল") } }
+    )
+
     Scaffold(
+        floatingActionButton = {
+            if (tab == 0) ExtendedFloatingActionButton({ creating = true }) { Text("+ গ্রুপ") }
+        },
         bottomBar = {
             NavigationBar {
                 listOf("💬" to "চ্যাট", "⭕" to "আপডেট", "📞" to "কল", "👤" to "আমি").forEachIndexed { i, item ->
@@ -155,8 +213,20 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
                     val list = users.filter {
                         it.uid != uid && (it.name.contains(query, true) || it.email.contains(query, true))
                     }.sortedByDescending { previews[chatId(uid, it.uid)]?.time ?: 0 }
-                    if (list.isEmpty()) Empty("এখনো কেউ নেই। আরেকজন তাঁর Google অ্যাকাউন্ট দিয়ে Z chat-এ লগইন করলে এখানে দেখা যাবে।")
+                    val shownGroups = groups.filter { it.name.contains(query, true) }
+                        .sortedByDescending { previews[it.id]?.time ?: 0 }
+                    if (list.isEmpty() && shownGroups.isEmpty()) Empty("এখনো কেউ নেই। আরেকজন তাঁর Google অ্যাকাউন্ট দিয়ে Z chat-এ লগইন করলে এখানে দেখা যাবে।")
                     else LazyColumn {
+                        items(shownGroups, key = { it.id }) { g ->
+                            val p = previews[g.id]
+                            ListItem(
+                                leadingContent = { Text("👥", fontSize = 30.sp) },
+                                headlineContent = { Text(g.name) },
+                                supportingContent = { Text(p?.text ?: "", maxLines = 1) },
+                                trailingContent = { if (p != null) Text(shortTime(p.time)) },
+                                modifier = Modifier.clickable { groupId = g.id }
+                            )
+                        }
                         items(list, key = { it.uid }) { u ->
                             val p = previews[chatId(uid, u.uid)]
                             Row(
@@ -180,7 +250,7 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
                         }
                     }
                 }
-                1 -> Empty("স্ট্যাটাস আপডেট এখনো তৈরি হয়নি")
+                1 -> me?.let { Statuses(it) }
                 2 -> Empty("অডিও ও ভিডিও কল পরে যোগ হবে")
                 else -> Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     me?.let {
@@ -189,6 +259,16 @@ fun MainActivity.Home(uid: String, logout: () -> Unit) {
                         Text(it.name, fontSize = 20.sp)
                         Text(it.email, color = Color.Gray)
                     }
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        about ?: me?.about ?: "", { about = it }, Modifier.fillMaxWidth(),
+                        label = { Text("About") }
+                    )
+                    TextButton({
+                        Store.db.collection("users").document(uid)
+                            .set(mapOf("about" to (about ?: "").trim()), SetOptions.merge())
+                            .addOnSuccessListener { toast("সেভ হয়েছে") }
+                    }, enabled = about != null) { Text("সেভ করুন") }
                     Spacer(Modifier.height(24.dp))
                     Button(logout) { Text("লগআউট") }
                 }
