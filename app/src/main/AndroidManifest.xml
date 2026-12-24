@@ -5,7 +5,7 @@
     <application
         android:label="Z chat"
         android:icon="@android:drawable/sym_action_chat"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
             android:exported="true"

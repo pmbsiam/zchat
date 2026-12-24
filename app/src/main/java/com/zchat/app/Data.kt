@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-data class User(val uid: String, val name: String, val email: String, val online: Boolean, val lastSeen: Long)
+data class User(val uid: String, val name: String, val email: String, val online: Boolean, val lastSeen: Long, val photo: String = "")
 
 data class Msg(
     val id: String, val from: String, val text: String, val fileId: String?,

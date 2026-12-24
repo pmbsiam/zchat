@@ -2,7 +2,6 @@ package com.zchat.app
 
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.media.RingtoneManager
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
@@ -33,20 +32,19 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val Violet = Color(0xFF6C3BD1)
+private val Violet = Color(0xFFB39DFF)
 
 class MainActivity : ComponentActivity() {
     private val auth get() = FirebaseAuth.getInstance()
-    private var foreground by mutableStateOf(false)
+    var foreground by mutableStateOf(false)
+        private set
 
     override fun onStart() {
         super.onStart(); foreground = true
@@ -61,7 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Violet)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Violet)) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) { App() }
             }
         }
@@ -83,7 +81,7 @@ class MainActivity : ComponentActivity() {
             .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build()
     )
 
-    private fun toast(text: String?) = Toast.makeText(this, text ?: "Error", Toast.LENGTH_LONG).show()
+    fun toast(text: String?) = Toast.makeText(this, text ?: "Error", Toast.LENGTH_LONG).show()
 
     @Composable
     private fun Login(done: () -> Unit) {
@@ -112,78 +110,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Home(uid: String, logout: () -> Unit) {
-        var users by remember { mutableStateOf(listOf<User>()) }
-        var previews by remember { mutableStateOf(mapOf<String, String>()) }
-        var peerId by remember { mutableStateOf<String?>(null) }
-        var now by remember { mutableStateOf(System.currentTimeMillis()) }
-
-        LaunchedEffect(foreground) {
-            while (foreground) {
-                Store.setOnline(uid, true)
-                now = System.currentTimeMillis()
-                delay(30_000)
-            }
-        }
-        DisposableEffect(uid) {
-            val userListener = Store.db.collection("users").addSnapshotListener { snap, _ ->
-                users = snap?.documents?.map {
-                    User(
-                        it.id, it.getString("name") ?: "", it.getString("email") ?: "",
-                        it.getBoolean("online") == true, it.getLong("lastSeen") ?: 0
-                    )
-                } ?: users
-            }
-            var first = true
-            val chatListener = Store.db.collection("chats").whereArrayContains("members", uid)
-                .addSnapshotListener { snap, _ ->
-                    if (snap == null) return@addSnapshotListener
-                    previews = snap.documents.associate { it.id to (it.getString("lastMessage") ?: "") }
-                    val incoming = snap.documentChanges.any {
-                        it.type != DocumentChange.Type.REMOVED && it.document.getString("lastFrom") != uid
-                    }
-                    if (!first && incoming && foreground) {
-                        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                        RingtoneManager.getRingtone(this@MainActivity, sound)?.play()
-                    }
-                    first = false
-                }
-            onDispose { userListener.remove(); chatListener.remove() }
-        }
-
-        val me = users.find { it.uid == uid }
-        val peer = users.find { it.uid == peerId }
-        fun status(u: User) = when {
-            u.online && now - u.lastSeen < 70_000 -> "অনলাইন"
-            u.lastSeen == 0L -> "অফলাইন"
-            else -> "শেষ দেখা " + DateFormat.format("dd MMM, h:mm a", u.lastSeen)
-        }
-
-        if (me != null && peer != null) {
-            BackHandler { peerId = null }
-            Chat(me, peer, status(peer)) { peerId = null }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Z chat", fontSize = 24.sp, color = Violet, modifier = Modifier.weight(1f))
-                    TextButton(logout) { Text("লগআউট") }
-                }
-                LazyColumn {
-                    items(users.filter { it.uid != uid }, key = { it.uid }) { u ->
-                        ListItem(
-                            headlineContent = { Text(u.name.ifBlank { u.email }) },
-                            supportingContent = { Text(previews[chatId(uid, u.uid)] ?: u.email, maxLines = 1) },
-                            trailingContent = { Text(status(u), fontSize = 11.sp) },
-                            modifier = Modifier.clickable { peerId = u.uid }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun Chat(me: User, peer: User, status: String, back: () -> Unit) {
+    fun Chat(me: User, peer: User, status: String, back: () -> Unit) {
         var messages by remember { mutableStateOf(listOf<Msg>()) }
         var draft by remember { mutableStateOf("") }
         var sending by remember { mutableStateOf(false) }
@@ -300,7 +227,7 @@ class MainActivity : ComponentActivity() {
             contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
             Column(
                 Modifier.widthIn(max = 280.dp)
-                    .background(if (mine) Color(0xFFE9DDFF) else Color(0xFFF1F1F1), RoundedCornerShape(12.dp))
+                    .background(if (mine) Color(0xFF4A2F8F) else Color(0xFF22262B), RoundedCornerShape(12.dp))
                     .clickable(enabled = m.fileId != null) { open() }
                     .padding(10.dp)
             ) {
