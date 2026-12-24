@@ -1,0 +1,41 @@
+{
+  "project_info": {
+    "project_number": "426287958670",
+    "project_id": "zchat-324c3",
+    "storage_bucket": "zchat-324c3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:426287958670:android:ebe5fab54c3701fe1917df",
+        "android_client_info": { "package_name": "com.android.zchat" }
+      },
+      "oauth_client": [
+        {
+          "client_id": "426287958670-v66fb9a0cedbgbi5kp0fa404mh43odta.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.android.zchat",
+            "certificate_hash": "b9dbc7d3799d085c5c79cb718334fb5e872a3c25"
+          }
+        },
+        {
+          "client_id": "426287958670-l949sm9l9vg8betci8ra8u7c2j31ob4q.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [ { "current_key": "AIzaSyClASBgaPZWlvW_i_c24c1Kb70Xlbj3jd8" } ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "426287958670-l949sm9l9vg8betci8ra8u7c2j31ob4q.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
